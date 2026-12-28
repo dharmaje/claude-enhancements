@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Decisions page template v4.0.
+     One page per topic.  Claude writes each decision as a row in the page's database.  The reader answers on the page, then types "scan <topic>" in the chat, and Claude acts on the answers and removes those rows.
+     Only the title and the values in CONFIG differ between pages.  Do not change anything else.
+       name (a name for the chat, shown as "the <name> chat"; with "" the page says "the chat" and "Claude"),
+       channelId (any stable id; it keeps the remembered view separate per page in the browser),
+       topic (the footer copies "scan <topic>"; with "" it copies "scan"),
+       dollarFolder (off by default; when on, email rows also offer a mail folder named "$.", answered with the $ key).
+     Collection "decisions", one doc per decision.  Doc ids are D1, D2, D3 and so on, counting up and never reused; the page shows each as [D1] so either side can refer to it.
+       order (number: lowest open order is shown first in Focus view), kind ("yesno"|"choice"|"action"), question, context, recommendation,
+       options (array, for choice and optional for action; first = recommended), answer, notes, updatedAt,
+       recommended (optional string: the option Claude recommends; defaults to the first option, or Yes/No read from recommendation),
+       whyNow (optional string: one line on why this matters now), due (optional string, e.g. "Tue, 5 PM"),
+       channel (optional string: where this item came from, shown as a chip),
+       group (optional string: shown as a chip on the row in the full list),
+       refs (optional [{id, note}]: short reminder for each id the item mentions),
+       email (optional {type: "promotional"|"reply"|"other", narrative, href}),
+       evidence ([{text, href}]: shown in a pop-up from the card's Evidence button).
+     kind "action" offers options or, by default, Done / Not yet / Snooze.
+     Views: Focus view shows one decision at a time; the full list shows compact rows and opens the row in focus as the full card.
+     Keys: 1 to 9 answer; n and p move; s skips; d is Done for now; / opens Notes; e opens Evidence; g opens Go to; m lists waiting decisions; v switches views; f shows or hides answered rows; j k h l and the arrow keys move in the full list; c copies the scan line.
+     No outside requests: system fonts only (Arial for text, the system monospace font for ids and labels).
+     Declare: db rules [{"path":"decisions","read":"view","write":"owner"}], user {}. -->
+<title>__PAGE_NAME__ decisions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f5f7fa;--surface:#fff;--fg:#1c2230;--muted:#5b6576;--line:#d8dee8;--accent:#1f5fae;--accent-soft:#e3edf9;--warn:#8a5a00;
+--font-body:Arial,Helvetica,sans-serif;--font-mono:ui-monospace,Menlo,Consolas,"Courier New",monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b2536;--surface:#243146;--fg:#e8edf4;--muted:#a6b1c2;--line:#3a4a62;--accent:#7fb6f2;--accent-soft:#2c4060;--warn:#e6bb68;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b2536;--surface:#243146;--fg:#e8edf4;--muted:#a6b1c2;--line:#3a4a62;--accent:#7fb6f2;--accent-soft:#2c4060;--warn:#e6bb68;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding-block:12px 16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
+header{display:flex;flex-direction:column;gap:2px}
+h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:0;color:var(--muted);font-size:13px}
+.count{font-family:var(--font-mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.list{display:flex;flex-direction:column;gap:14px}
+.cards{display:grid;grid-template-columns:1fr;gap:12px;align-items:start}
+@media (min-width:900px){.cards{grid-template-columns:1fr 1fr}}
+.group{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:12px;background:var(--accent-soft)}
+.gbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:var(--accent-soft);margin:-12px -12px 0;padding:12px;border-radius:12px 12px 0 0;border-bottom:1px solid var(--line)}
+.hide{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+.hide input{accent-color:var(--accent)}
+.gbar h2{margin:0;font-size:15px;font-weight:600;flex:1 1 200px}
+.gbar select{width:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card.answered{border-color:var(--accent)}
+.pager{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.pager .pg{font-family:var(--font-mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager button{font:inherit;font-size:16px;line-height:1;min-width:36px;min-height:36px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.pager button:hover{border-color:var(--accent);color:var(--accent)}
+.top{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.did{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--accent);flex:0 0 auto}
+.q{margin:0;font-size:17px;font-weight:600;text-wrap:balance;min-width:0;flex:1 1 300px}
+.pick{width:18px;height:18px;accent-color:var(--accent);flex:0 0 auto;align-self:center}
+.state{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.card.answered .state{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.ctx{margin:0;color:var(--muted)}
+.email{font-size:14px;border-left:3px solid var(--accent);padding-left:10px;display:flex;flex-direction:column;gap:2px}
+.tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.refs{margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.rec{font-size:14px;display:flex;gap:8px;flex-wrap:wrap}
+.rec b,label.lbl{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500;padding-top:2px}
+.none{color:var(--muted);font-style:italic}
+details.ev{font-size:14px}
+details.ev summary{cursor:pointer;color:var(--muted);font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+details.ev ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+a{color:var(--accent)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-weight:500;background:transparent;color:var(--fg);border:0;padding:7px 20px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:100%}
+select{width:100%}
+textarea{width:100%;min-height:64px;resize:vertical}
+.field{display:flex;flex-direction:column;gap:4px}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.saved,.note{font-size:12px;color:var(--muted);min-height:1em}
+.saved.err{color:var(--warn)}
+.empty,.msg{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:18px;color:var(--muted)}
+footer{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:16px}
+footer p{margin:0;color:var(--muted)}
+code{font-family:var(--font-mono);font-size:12px;background:var(--accent-soft);padding:1px 6px;border-radius:4px;color:var(--fg)}
+.btn{font:inherit;font-weight:600;background:var(--accent);color:var(--surface);border:0;border-radius:8px;padding:9px 16px;cursor:pointer;align-self:flex-start}
+.btn.small{font-size:13px;padding:6px 12px}
+.btn:disabled{opacity:.5;cursor:default}
+.copyblock{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 8px 8px 12px;max-width:320px;cursor:pointer}
+.copyblock pre{margin:0;flex:1 1 auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:14px}
+.copybtn{font:inherit;font-size:13px;font-weight:500;background:var(--accent-soft);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
+.hrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.lrows{display:flex;flex-direction:column;gap:8px}
+.lrow{font:inherit;text-align:left;display:flex;gap:10px;align-items:baseline;width:100%;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+.lrow:hover{border-color:var(--accent)}
+.lrow.answered{background:var(--accent-soft)}
+.lbody{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.lq{font-weight:600}
+.lopts{font-size:13px;color:var(--muted)}
+dialog.evm.gosmall{width:min(380px,calc(100vw - 32px))}
+.goin{font:inherit;font-size:18px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.golist{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:8px}
+.gorow{font:inherit;text-align:left;display:flex;gap:10px;align-items:baseline;background:none;border:0;border-radius:6px;padding:6px 8px;color:var(--fg);cursor:pointer}
+.gorow:hover,.gorow[aria-selected="true"]{background:var(--accent-soft)}
+.gorow .num{font-family:var(--font-mono);font-size:13px;min-width:2.5em;text-align:right;color:var(--muted);flex:0 0 auto}
+.gorow .ans{color:var(--muted);font-size:13px;white-space:nowrap}
+.fcard,.lrow{scroll-margin:12px}
+footer{scroll-margin-bottom:16px}
+details.next ol.numd{list-style:none;padding-left:0}
+details.next .num{font-family:var(--font-mono);font-size:13px;color:var(--muted);display:inline-block;min-width:2.5em;text-align:right;margin-right:10px}
+.vt{font:inherit;font-size:13px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer}
+.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font-size:12px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.due{border-color:var(--warn);color:var(--warn)}
+.why{margin:0;font-weight:500}
+.focus{display:flex;flex-direction:column;gap:14px}
+.fcols,.fmain,.fside{display:contents}
+@media (min-width:1000px){.fcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}.fmain,.fside{display:flex;flex-direction:column;gap:10px;min-width:0}.fside{border-left:1px solid var(--line);padding-left:20px}}
+.fcard{background:var(--surface);border:1px solid var(--accent);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.fcard .q{font-size:clamp(18px,2vw,22px);line-height:1.2;flex-basis:100%}
+.fcard .why{font-size:15px}
+.fcard textarea{min-height:40px}
+kbd{font-family:var(--font-mono);font-size:12px;border:1px solid currentColor;border-radius:4px;padding:0 6px;margin-right:8px;opacity:.75}
+.pager button{padding:0 10px;font-size:14px;white-space:nowrap}
+#lastsave{margin-left:auto}
+.fbar{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;border-top:1px solid var(--line);padding-top:12px}
+.fbar .opts{flex:1 1 480px;min-width:0}
+.fbar .nav{flex:0 0 auto;align-items:stretch}
+.opts{display:flex;flex-direction:column;gap:8px}
+.opt{font:inherit;font-size:15px;text-align:left;display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:42px;cursor:pointer}
+.opt.recd{border-color:var(--accent)}
+.opt[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.opt .rt{font-size:12px;font-weight:600;color:var(--accent);white-space:nowrap}
+.opt[aria-pressed="true"] .rt{color:var(--surface)}
+.opt:disabled{opacity:.6;cursor:default}
+.opt u{text-decoration-thickness:2px;text-underline-offset:3px}
+.opts.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.opts.row .opt{flex-wrap:wrap;row-gap:2px}
+.nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
+.btn{min-height:44px}
+details.next{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+footer{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:8px}
+footer .copyblock{padding:4px 4px 4px 10px}
+details.next summary{cursor:pointer;color:var(--muted);font-size:14px}
+details.next ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+details.next button{font:inherit;text-align:left;background:none;border:0;color:var(--accent);cursor:pointer;padding:2px 0}
+details.ev[open] summary{margin-bottom:2px}
+.evbtn{font:inherit;font-size:13px;font-weight:500;background:var(--accent-soft);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer;align-self:flex-start}
+.evbtn:hover{border-color:var(--accent)}
+dialog.evm{border:1px solid var(--accent);border-radius:14px;background:var(--surface);color:var(--fg);padding:0;width:min(760px,calc(100vw - 32px));max-height:min(82vh,760px);overflow:auto}
+dialog.evm::backdrop{background:rgba(0,0,0,.5)}
+.evin{padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.evin h2{margin:0;font-size:17px;font-weight:600;text-wrap:balance}
+.evin ul{margin:4px 0 8px;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.evin .hint{font-size:12px;color:var(--muted)}
+</style></head><body>
+<div class="wrap">
+  <header>
+    <h1 id="title"></h1>
+    <p class="sub" id="sub"></p>
+    <div class="hrow"><div class="count" id="count">Loading…</div><div class="saved" id="lastsave" role="status" aria-live="polite"></div><button class="vt" id="filterbtn" type="button" hidden>Show answered</button><button class="vt" id="viewbtn" type="button" hidden>Show full list</button></div>
+  </header>
+  <div class="list" id="list"></div>
+  <footer>
+    <p id="foot"></p>
+    <div class="copyblock" id="scanblock" role="button" tabindex="0" aria-label="Copy scan"><pre id="scantext">scan</pre><button class="copybtn" id="copybtn" type="button">Copy</button></div>
+    <div class="note" id="copynote" aria-live="polite"></div>
+  </footer>
+</div>
+<dialog class="evm" id="evm" aria-label="Evidence"></dialog>
+<dialog class="evm gosmall" id="gom" aria-label="Go to decision"></dialog>
+<script>
+const CONFIG = { name: "__CHANNEL_NAME__", channelId: "__CHANNEL_ID__", topic: "__TOPIC__", dollarFolder: false };
+(function () {
+  const NAME = CONFIG.name, TOPIC = CONFIG.topic || "", CHANNEL = CONFIG.channelId + (TOPIC ? ":" + TOPIC : "");
+  // v3.9: with no name, the page names no particular chat or app.
+  const CHAT = NAME ? "the " + NAME + " chat" : "the chat", FROM = NAME ? CHAT : "Claude";
+  const SCAN = TOPIC ? "scan " + TOPIC : "scan";
+  const $ = (id) => document.getElementById(id);
+  $("title").textContent = document.title || (NAME + " decisions");
+  $("sub").textContent = "What " + FROM + " needs from you, most important first.  Answer the item in front of you and the next one appears.  Answers save as you go.  Once I've acted on an answer, that item is removed.";
+  $("foot").textContent = "When you're done, copy the line below and paste it in " + CHAT + ".";
+  (() => {
+    $("scantext").textContent = SCAN;
+    const blk = $("scanblock"); blk.setAttribute("aria-label", "Copy " + SCAN);
+    const btn = $("copybtn"), note = $("copynote"); kb(btn, "c", "Copy");
+    const fail = () => { note.textContent = "Couldn't copy here.  Type " + SCAN + " in the chat instead."; };
+    const go = (e) => { if (e) e.stopPropagation();
+      try { navigator.clipboard.writeText(SCAN).then(() => { kb(btn, "c", "Copied"); note.textContent = ""; setTimeout(() => { kb(btn, "c", "Copy"); }, 2000); }).catch(fail); } catch (err) { fail(); } };
+    blk.onclick = go; btn.onclick = go;
+    blk.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  })();
+  const list = $("list"), count = $("count");
+  let db = null, canWrite = true, items = [];
+  const pending = {}, failed = new Set();
+  function el(tag, attrs, text) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  // v3.5: label a button with its key, shown in a small key cap.
+  function kb(node, key, text) { node.textContent = ""; node.appendChild(el("kbd", { "aria-hidden": "true" }, key)); node.appendChild(document.createTextNode(text)); node.setAttribute("aria-keyshortcuts", key); }
+  function safeHref(h) { return typeof h === "string" && /^https:\/\//i.test(h) ? h : null; }
+  function link(text, href) {
+    const h = safeHref(href);
+    if (!h) return el("span", null, text);
+    const a = el("a", { href: h, target: "_blank", rel: "noopener noreferrer" }, text);
+    return a;
+  }
+  function optionsOf(d) {
+    if (d.kind === "yesno") return ["Yes", "No"];
+    if (Array.isArray(d.options) && d.options.length) {
+      const o = d.options.map(String);
+      // v3.3 optional: with CONFIG.dollarFolder on, every email row can go to the $. folder.
+      if (CONFIG.dollarFolder && d.email && typeof d.email === "object" && !o.includes("$.")) { const a = o.indexOf("Archive"); a >= 0 ? o.splice(a, 0, "$.") : o.push("$."); }
+      return o;
+    }
+    return d.kind === "action" ? ["Done", "Not yet", "Snooze"] : [];
+  }
+  function recommendedOf(d) {
+    const o = optionsOf(d);
+    if (typeof d.recommended === "string" && o.includes(d.recommended)) return d.recommended;
+    if (!d.recommendation) return null;
+    if (d.kind === "yesno") { const m = /^\s*(yes|no)\b/i.exec(d.recommendation); return m ? (m[1].toLowerCase() === "yes" ? "Yes" : "No") : null; }
+    return o[0] || null;
+  }
+  const VKEY = "decisions-view:" + CHANNEL;
+  let view = "focus", focusId = null;
+  // v3.6: the full list hides answered rows unless "f" turns that off; stickId keeps the last row in view after its answer.
+  let hideAnswered = true, stickId = null;
+  // v3.8: scroll the full list so the row the reader is on is in view, once per move (never on a database update).
+  let shownId = null;
+  function reveal() {
+    if (view !== "list" || !focusId || shownId === focusId) return;
+    shownId = focusId;
+    const c = document.getElementById("c-" + focusId); if (!c) return;
+    const rows = listRows(), i = rows.findIndex(d => d.id === focusId);
+    if (i === 0) { window.scrollTo({ top: 0 }); return; }
+    if (i === rows.length - 1) {
+      const f = document.querySelector("footer"); if (f) f.scrollIntoView({ block: "end" });
+      if (c.getBoundingClientRect().top < 0) c.scrollIntoView({ block: "start" });
+      return;
+    }
+    c.scrollIntoView({ block: "nearest" });
+  }
+  function listRows() { return items.filter(d => !hideAnswered || !d.answer || d.id === stickId); }
+  const skipped = new Set();
+  let keys = null;  // v3.2: { map: {key: fn}, prev: fn, next: fn } for the focus card on screen
+  try { if (localStorage.getItem(VKEY) === "list") view = "list"; } catch (e) {}
+  function setView(v) { view = v; shownId = null; try { v === "list" ? localStorage.setItem(VKEY, "list") : localStorage.removeItem(VKEY); } catch (e) {} render(); }
+  function metaRow(d) {
+    const m = el("div", { class: "meta" });
+    if (d.channel) m.appendChild(el("span", { class: "chip" }, String(d.channel)));
+    if (d.due) m.appendChild(el("span", { class: "chip due" }, "Due " + String(d.due)));
+    if (d.kind === "action") m.appendChild(el("span", { class: "chip" }, "Action"));
+    return m.childNodes.length ? m : null;
+  }
+  function emailBox(d) {
+    if (!d.email || typeof d.email !== "object") return null;
+    const e = el("div", { class: "email" });
+    const kind = d.email.type === "promotional" ? "Promotional email" : d.email.type === "reply" ? "Reply to your earlier email" : "Email";
+    e.appendChild(el("span", { class: "tag" }, kind));
+    if (d.email.narrative) e.appendChild(el("span", null, String(d.email.narrative)));
+    if (safeHref(d.email.href)) e.appendChild(link("Open the email", d.email.href));
+    return e;
+  }
+  function refsList(d) {
+    if (!Array.isArray(d.refs) || !d.refs.length) return null;
+    const ul = el("ul", { class: "refs" });
+    for (const r of d.refs) { const li = el("li"); li.appendChild(el("code", null, String(r.id || ""))); li.appendChild(document.createTextNode(" " + String(r.note || ""))); ul.appendChild(li); }
+    return ul;
+  }
+  // Evidence opens in a pop-up.  Space, Esc, the Close button or a click outside it closes it.
+  function closeEvidence() { const m = $("evm"); if (!m.open) return; if (m.close) m.close(); else m.removeAttribute("open"); }
+  function openEvidence(d) {
+    const m = $("evm"); m.textContent = "";
+    const box = el("div", { class: "evin" });
+    box.appendChild(el("span", { class: "tag" }, "Evidence"));
+    box.appendChild(el("h2", null, "[" + d.id + "] " + (d.question || "")));
+    const ul = el("ul");
+    for (const ev of d.evidence) {
+      const li = el("li");
+      li.appendChild(safeHref(ev.href) ? link(String(ev.text || ev.href), ev.href) : el("span", null, String(ev.text || "")));
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+    const row = el("div", { class: "nav" }), cb = el("button", { type: "button", class: "btn small" }, "Close");
+    cb.onclick = closeEvidence;
+    row.appendChild(cb); row.appendChild(el("span", { class: "hint" }, "Press Space or Esc to close."));
+    box.appendChild(row); m.appendChild(box);
+    try { m.showModal(); } catch (e) { m.setAttribute("open", ""); }
+    cb.focus();
+  }
+  (() => {
+    const m = $("evm");
+    // Space closes on key-up, so the same key press cannot act on whatever gets the focus back.
+    m.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeEvidence(); } else if (e.key === " ") e.preventDefault(); });
+    m.addEventListener("keyup", (e) => { if (e.key === " ") { e.preventDefault(); closeEvidence(); } });
+    m.addEventListener("click", (e) => { if (e.target === m) closeEvidence(); });
+  })();
+  // v3.7: Go to.  Numbers follow the order on screen: every decision in Focus view, the rows shown in the full list.
+  function gotoSeq() { return view === "list" ? listRows() : items; }
+  function closeGoto() { const m = $("gom"); if (!m.open) return; if (m.close) m.close(); else m.removeAttribute("open"); }
+  function gotoItem(d) {
+    focusId = d.id; stickId = null; render();
+    if (view !== "list") window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function openGoto() {
+    const seq = gotoSeq(); if (!seq.length) return;
+    const m = $("gom"); m.textContent = ""; m.classList.add("gosmall");
+    const box = el("div", { class: "evin" });
+    box.appendChild(el("label", { class: "tag", for: "goin" }, "Go to decision"));
+    const inp = el("input", { id: "goin", class: "goin", type: "text", inputmode: "numeric", autocomplete: "off", role: "combobox", "aria-expanded": "false", "aria-controls": "golist", placeholder: "1 to " + seq.length });
+    box.appendChild(inp);
+    const msg = el("div", { class: "hint", "aria-live": "polite" }, "Type a number and press Enter.  ? lists the decisions.  Esc cancels.");
+    box.appendChild(msg);
+    const lst = el("div", { class: "golist", id: "golist", role: "listbox" }); lst.hidden = true;
+    seq.forEach((d, i) => {
+      const b = el("button", { type: "button", class: "gorow", role: "option", "aria-selected": "false" });
+      b.appendChild(el("span", { class: "num" }, String(i + 1)));
+      b.appendChild(el("span", null, "[" + d.id + "] " + (d.question || "")));
+      if (d.answer) b.appendChild(el("span", { class: "ans" }, "Answered"));
+      b.onclick = () => { closeGoto(); gotoItem(d); };
+      lst.appendChild(b);
+    });
+    box.appendChild(lst); m.appendChild(box);
+    const mark = () => {
+      const n = parseInt(inp.value, 10);
+      [...lst.children].forEach((b, i) => { const on = i + 1 === n; b.setAttribute("aria-selected", String(on)); if (on && !lst.hidden) b.scrollIntoView({ block: "nearest" }); });
+    };
+    inp.oninput = () => { const v = inp.value.replace(/\D/g, ""); if (v !== inp.value) inp.value = v; mark(); };
+    inp.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const n = parseInt(inp.value, 10);
+        if (n >= 1 && n <= seq.length) { closeGoto(); gotoItem(seq[n - 1]); }
+        else msg.textContent = (inp.value ? "There is no decision " + inp.value + ".  " : "") + "Type a number from 1 to " + seq.length + ".";
+      } else if (e.key === "Escape") { e.preventDefault(); closeGoto(); }
+      else if (e.key === "?") { e.preventDefault(); lst.hidden = !lst.hidden; inp.setAttribute("aria-expanded", String(!lst.hidden)); m.classList.toggle("gosmall", lst.hidden); mark(); }
+      else if (e.key.length === 1 && !/\d/.test(e.key) && !e.ctrlKey && !e.metaKey) e.preventDefault();
+    };
+    m.onclick = (e) => { if (e.target === m) closeGoto(); };
+    try { m.showModal(); } catch (e) { m.setAttribute("open", ""); }
+    inp.focus();
+  }
+  function evidenceBox(d, focus) {
+    if (!Array.isArray(d.evidence) || !d.evidence.length) return null;
+    const b = el("button", { type: "button", class: "evbtn", "aria-haspopup": "dialog" });
+    if (focus) { b.appendChild(el("kbd", { "aria-hidden": "true" }, "e")); b.setAttribute("aria-keyshortcuts", "e"); }
+    b.appendChild(document.createTextNode("Evidence (" + d.evidence.length + ")"));
+    b.onclick = () => openEvidence(d);
+    return b;
+  }
+  function notesField(d, hint) {
+    const nf = el("div", { class: "field" });
+    nf.appendChild(el("label", { class: "lbl", for: "n-" + d.id }, "Notes"));
+    const ta = el("textarea", { id: "n-" + d.id, placeholder: hint ? "Optional comments: press / to write, Enter to save" : "Optional comments" });
+    ta.value = d.notes || ""; ta.disabled = !canWrite;
+    if (hint) ta.setAttribute("aria-keyshortcuts", "/");
+    let kept = ta.value;
+    const commit = () => { if (ta.value === kept) return; kept = ta.value; setLocal(d, "notes", kept); save(d.id, { notes: kept }); };
+    ta.oninput = () => { setLocal(d, "notes", ta.value); };
+    ta.onchange = commit;
+    // v3.4: Enter saves the note and leaves the field; Shift+Enter adds a line.
+    ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); commit(); ta.blur(); } };
+    nf.appendChild(ta); return nf;
+  }
+
+  function save(id, patch) {
+    if (!db) return Promise.resolve();
+    const status = document.querySelector("#c-" + CSS.escape(id) + " .saved");
+    if (status) { status.classList.remove("err"); status.textContent = "Saving…"; }
+    const last = $("lastsave"), what = "answer" in patch ? (patch.answer ? patch.answer : "answer cleared") : "notes";
+    if (!failed.size) { last.classList.remove("err"); last.textContent = "[" + id + "] Saving…"; }
+    pending[id] = (pending[id] || Promise.resolve()).then(() =>
+      db.collection("decisions").doc(id).update(Object.assign({}, patch, { updatedAt: new Date().toISOString() }))
+    ).then(() => { const s = document.querySelector("#c-" + CSS.escape(id) + " .saved"); if (s) s.textContent = "Saved"; failed.delete(id); if (!failed.size) { last.classList.remove("err"); last.textContent = "[" + id + "] " + what + ": saved"; } })
+     .catch(() => { const s = document.querySelector("#c-" + CSS.escape(id) + " .saved"); if (s) { s.classList.add("err"); s.textContent = "Not saved.  Only the page owner can answer here."; } failed.add(id); last.classList.add("err"); last.textContent = "Not saved: " + [...failed].map(x => "[" + x + "]").join(" ") + ".  Go back and answer again."; });
+    return pending[id];
+  }
+  // A database update can replace the items while the reader types, so write to the current copy too.
+  function setLocal(d, k, v) { d[k] = v; const cur = items.find(x => x.id === d.id); if (cur) cur[k] = v; }
+  function setAnswer(d, v) { setLocal(d, "answer", v); save(d.id, { answer: v }); }
+
+  function pickNext() {
+    let open = items.filter(d => !d.answer && !skipped.has(d.id));
+    if (!open.length) { skipped.clear(); open = items.filter(d => !d.answer); }
+    return open[0] || null;
+  }
+  function focusCard(d) {
+    keys = { map: {}, prev: null, next: null, skip: null, ev: null, done: null, more: null };
+    const c = el("section", { class: "fcard" + (d.answer ? " answered" : ""), id: "c-" + d.id });
+    const top = el("div", { class: "top" });
+    top.appendChild(el("span", { class: "did" }, "[" + d.id + "]"));
+    // Back and forward through every decision in page order, answered ones included,
+    // so the reader can return to add a note or change an answer.  Each arrow shows only when there is one to go to.
+    // v3.6: in the full list, Previous and Next step through the rows shown there.
+    const inList = view === "list", seq = inList ? listRows() : items;
+    const idx = seq.findIndex(x => x.id === d.id), pager = el("div", { class: "pager" });
+    const go = (t) => {
+      focusId = t.id; stickId = null; render();
+      if (!inList) window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    if (idx > 0) { const pb = el("button", { type: "button", "aria-label": "Previous decision", title: "Previous decision (p)", "aria-keyshortcuts": "p ," }, "< "); pb.appendChild(el("u", null, "P")); pb.appendChild(document.createTextNode("revious")); pb.onclick = () => go(seq[idx - 1]); pager.appendChild(pb); keys.prev = pb.onclick; }
+    if (seq.length > 1) { const gb = el("button", { type: "button", "aria-label": "Go to decision", title: "Go to decision (g)", "aria-haspopup": "dialog" }); kb(gb, "g", (idx + 1) + " of " + seq.length); gb.onclick = openGoto; pager.appendChild(gb); }
+    if (idx >= 0 && idx < seq.length - 1) { const nb = el("button", { type: "button", "aria-label": "Next decision", title: "Next decision (n)", "aria-keyshortcuts": "n ." }); nb.appendChild(el("u", null, "N")); nb.appendChild(document.createTextNode("ext >")); nb.onclick = () => go(seq[idx + 1]); pager.appendChild(nb); keys.next = nb.onclick; }
+    pager.insertBefore(el("span", { class: "state" }, d.answer ? "Answered" : "Open"), pager.firstChild);
+    top.appendChild(pager);
+    top.appendChild(el("h2", { class: "q" }, d.question || ""));
+    c.appendChild(top);
+    // v3.1: two columns on wide screens (answer on the left, reading on the right);
+    // one column on phones, in the original reading order (set with CSS order).
+    const cols = el("div", { class: "fcols" }), main = el("div", { class: "fmain" }), side = el("div", { class: "fside" });
+    cols.appendChild(main); cols.appendChild(side); c.appendChild(cols);
+    const put = (col, node, n) => { if (node) { node.style.order = String(n); col.appendChild(node); } };
+    put(main, metaRow(d), 1);
+    if (d.whyNow) put(main, el("p", { class: "why" }, String(d.whyNow)), 2);
+    put(side, emailBox(d), 3);
+    if (d.context) put(side, el("p", { class: "ctx" }, d.context), 4);
+    put(side, refsList(d), 5);
+    const rec = el("div", { class: "rec" });
+    rec.appendChild(el("b", null, "Claude recommends"));
+    rec.appendChild(d.recommendation ? el("span", null, d.recommendation) : el("span", { class: "none" }, "No recommendation"));
+    put(main, rec, 6);
+    const rc = recommendedOf(d);
+    const optList = optionsOf(d);
+    const ordered = rc ? [rc].concat(optList.filter(o => o !== rc)) : optList;
+    // v3.2: short options sit side by side on wide screens; long ones and phones stay stacked.
+    const short = ordered.length > 1 && ordered.length <= 6 && ordered.every(o => o.length <= 24);
+    const opts = el("div", { class: "opts" + (short ? " row" : ""), role: "group", "aria-label": "Answer" });
+    // v3.4: each option answers with its number, in the order shown.
+    ordered.forEach((o, i) => {
+      const b = el("button", { type: "button", class: "opt" + (o === rc ? " recd" : ""), "aria-pressed": String(d.answer === o) });
+      const k = i < 9 ? String(i + 1) : null, lab = el("span");
+      if (k) { lab.appendChild(el("kbd", { "aria-hidden": "true" }, k)); b.setAttribute("aria-keyshortcuts", k); }
+      lab.appendChild(document.createTextNode(o));
+      b.appendChild(lab);
+      if (o === rc) b.appendChild(el("span", { class: "rt" }, "Recommended"));
+      b.disabled = !canWrite;
+      // v3.4: a new answer moves on to the next decision; the last one, or clearing an answer, stays put.
+      b.onclick = () => {
+        const v = d.answer === o ? "" : o;
+        setAnswer(d, v);
+        if (v && idx >= 0 && idx < seq.length - 1) go(seq[idx + 1]);
+        else { focusId = d.id; if (v) stickId = d.id; render(); }
+      };
+      if (k && canWrite) keys.map[k] = b.onclick;
+      if (CONFIG.dollarFolder && o === "$." && canWrite) keys.map["$"] = b.onclick;
+      opts.appendChild(b);
+    });
+    put(main, notesField(d, true), 8);
+    const evb = evidenceBox(d, true); put(side, evb, 9); if (evb) keys.ev = evb.onclick;
+    // v3.3: answer buttons and Next or Skip sit side by side in one bar across the bottom of the card.
+    const bar = el("div", { class: "fbar" });
+    bar.appendChild(opts);
+    const nav = el("div", { class: "nav" });
+    const others = items.filter(x => !x.answer && x.id !== d.id).length;
+    if (d.answer) {
+      const more = keys.next || others;
+      const nx = el("button", { type: "button", class: "btn" });
+      if (more) { nx.appendChild(el("u", null, "N")); nx.appendChild(document.createTextNode("ext")); nx.setAttribute("aria-keyshortcuts", "n"); }
+      else { nx.appendChild(el("u", null, "D")); nx.appendChild(document.createTextNode("one for now")); nx.setAttribute("aria-keyshortcuts", "d"); }
+      nx.onclick = keys.next || (() => { focusId = null; stickId = null; render(); });
+      if (more) keys.next = nx.onclick; else keys.done = nx.onclick;
+      nav.appendChild(nx);
+    } else if (others) {
+      const sk = el("button", { type: "button", class: "btn ghost", "aria-keyshortcuts": "s" });
+      sk.appendChild(el("u", null, "S")); sk.appendChild(document.createTextNode("kip for now"));
+      sk.onclick = inList ? () => { if (idx >= 0 && idx < seq.length - 1) go(seq[idx + 1]); } : () => { skipped.add(d.id); focusId = null; render(); };
+      keys.skip = sk.onclick;
+      if (!keys.next) keys.next = sk.onclick;  // on the last row, "n" goes back to what is still open
+      nav.appendChild(sk);
+    }
+    if (nav.childNodes.length) bar.appendChild(nav);
+    c.appendChild(bar);
+    c.appendChild(el("div", { class: "saved", "aria-live": "polite" }));
+    return c;
+  }
+  function renderFocus() {
+    const open = items.filter(d => !d.answer), answered = items.length - open.length;
+    let cur = focusId ? items.find(d => d.id === focusId) : null;
+    if (!cur) { cur = pickNext(); focusId = cur ? cur.id : null; }
+    const waiting = open.filter(d => !cur || d.id !== cur.id);
+    count.textContent = open.length ? (open.length === 1 ? "1 item waits" : open.length + " items wait") + (answered ? " · " + answered + " answered" : "") : (answered ? "All " + answered + " answered" : "Nothing waiting on you");
+    const box = el("div", { class: "focus" });
+    if (!cur) {
+      box.appendChild(el("div", { class: "empty" }, answered ? "Everything here is answered.  Copy the line below and paste it in " + CHAT + "." : "Nothing is waiting on you.  New items from " + FROM + " will appear here."));
+      list.appendChild(box); return;
+    }
+    box.appendChild(focusCard(cur));
+    if (waiting.length) {
+      const det = el("details", { class: "next" });
+      const sm = el("summary"); kb(sm, "m", waiting.length + " more after this"); det.appendChild(sm);
+      if (keys) keys.more = () => { det.open = !det.open; };
+      // v3.9: each waiting item carries its Go to number (its place among all decisions).
+      const ol = el("ol", { class: "numd" });
+      for (const w of waiting) {
+        const li = el("li");
+        const b = el("button", { type: "button" });
+        b.appendChild(el("span", { class: "num" }, String(items.findIndex(x => x.id === w.id) + 1)));
+        b.appendChild(document.createTextNode("[" + w.id + "] " + (w.question || "")));
+        b.onclick = () => { focusId = w.id; render(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+        li.appendChild(b); ol.appendChild(li);
+      }
+      det.appendChild(ol); box.appendChild(det);
+    }
+    list.appendChild(box);
+  }
+
+  // v3.6: a compact row of the full list: id, question and the options as text.
+  function compactRow(d) {
+    const r = el("button", { type: "button", class: "lrow" + (d.answer ? " answered" : ""), id: "c-" + d.id });
+    r.appendChild(el("span", { class: "did" }, "[" + d.id + "]"));
+    const body = el("span", { class: "lbody" });
+    body.appendChild(el("span", { class: "lq" }, d.question || ""));
+    const rc = recommendedOf(d), o = optionsOf(d), ordered = rc ? [rc].concat(o.filter(x => x !== rc)) : o;
+    body.appendChild(el("span", { class: "lopts" }, d.answer ? "Answered: " + d.answer : ordered.map((x, i) => (i + 1) + " " + x).join("  ·  ")));
+    r.appendChild(body);
+    if (d.group) r.appendChild(el("span", { class: "chip" }, String(d.group)));
+    if (d.due) r.appendChild(el("span", { class: "chip due" }, "Due " + String(d.due)));
+    r.onclick = () => { focusId = d.id; stickId = null; render(); };
+    return r;
+  }
+  function renderList() {
+    const answered = items.filter(d => d.answer).length, open = items.length - answered;
+    count.textContent = items.length === 0 ? "Nothing waiting on you" : open + " open · " + answered + " answered" + (hideAnswered && answered ? " (hidden)" : "");
+    if (items.length === 0) { list.appendChild(el("div", { class: "empty" }, "No decisions are waiting on you.  New ones from " + FROM + " will appear here.")); return; }
+    const rows = listRows();
+    if (!rows.length) { list.appendChild(el("div", { class: "empty" }, "Everything here is answered.  Press f to show the answered rows, or copy the line below and paste it in " + CHAT + ".")); return; }
+    if (!rows.some(d => d.id === focusId)) focusId = rows[0].id;
+    list.appendChild(el("div", { class: "note" }, "Move with j k h l or the arrow keys.  The row you are on opens in full."));
+    const box = el("div", { class: "lrows" });
+    for (const d of rows) box.appendChild(d.id === focusId ? focusCard(d) : compactRow(d));
+    list.appendChild(box);
+    reveal();
+  }
+
+  function render() {
+    keys = null;
+    list.textContent = "";
+    const vb = $("viewbtn"), fb = $("filterbtn");
+    vb.hidden = items.length === 0;
+    kb(vb, "v", view === "focus" ? "Show full list" : "One at a time");
+    fb.hidden = view !== "list" || items.length === 0;
+    kb(fb, "f", hideAnswered ? "Show answered" : "Hide answered");
+    if (view === "focus") renderFocus(); else renderList();
+  }
+
+  $("filterbtn").onclick = () => { hideAnswered = !hideAnswered; stickId = null; shownId = null; render(); };
+  $("viewbtn").onclick = () => setView(view === "focus" ? "list" : "focus");
+
+  // v3.4: number keys answer, "n" or "." next decision, "p" or "," previous, "s" skips.  Never while typing in a field or on a held key.
+  // v3.5: "e" opens Evidence, "d" is Done for now, "m" opens the waiting list; "v" switches the view and "c" copies the scan line in both views.
+  document.addEventListener("keydown", (e) => {
+    if ($("evm").open || $("gom").open) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    let fn = null;
+    const k = e.key.toLowerCase();
+    if (k === "v") { if (!$("viewbtn").hidden) { e.preventDefault(); $("viewbtn").onclick(); } return; }
+    if (k === "c") { e.preventDefault(); $("copybtn").onclick(); return; }
+    if (k === "g") { if (items.length) { e.preventDefault(); openGoto(); } return; }
+    if (k === "f") { if (view === "list" && !$("filterbtn").hidden) { e.preventDefault(); $("filterbtn").onclick(); } return; }
+    if (!keys) return;
+    // v3.6: vi keys and arrows move through the full list.
+    if (view === "list") {
+      if (k === "j" || k === "l" || k === "arrowdown" || k === "arrowright") { if (keys.next) { e.preventDefault(); keys.next(); } return; }
+      if (k === "k" || k === "h" || k === "arrowup" || k === "arrowleft") { if (keys.prev) { e.preventDefault(); keys.prev(); } return; }
+    }
+    if (k === "/") { const ta = document.querySelector(".fcard textarea"); if (ta && !ta.disabled) { e.preventDefault(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
+    if (k === "n" || k === ".") fn = keys.next;
+    else if (k === "p" || k === ",") fn = keys.prev;
+    else if (k === "s") fn = keys.skip;
+    else if (k === "e") fn = keys.ev;
+    else if (k === "d") fn = keys.done;
+    else if (k === "m") fn = keys.more;
+    else fn = keys.map[k] || null;
+    if (!fn) return;
+    e.preventDefault();
+    fn();
+  });
+
+  const timer = setTimeout(() => { if (!db) { count.textContent = ""; list.textContent = ""; list.appendChild(el("div", { class: "msg" }, "The saved decisions couldn't load in this view.  Open the page signed in to claude.ai to answer them.")); } }, 10000);
+
+  claude.use("db").then(async (d) => {
+    if (!d) return;
+    db = d;
+    try { const u = await claude.use("user"); const c = u && u.can ? await u.can("data.write") : null; if (c === false) canWrite = false; } catch (e) {}
+    let first = true;
+    db.collection("decisions").orderBy("order").onSnapshot((snap) => {
+      clearTimeout(timer);
+      const fresh = snap.docs.map(x => Object.assign({ id: x.id }, x.data() || {}));
+      const active = document.activeElement;
+      if (active && active.tagName === "TEXTAREA" && !first) {
+        const id = active.id.slice(2), cur = items.find(i => i.id === id);
+        items = fresh.map(f => (f.id === id && cur) ? Object.assign(f, { notes: active.value }) : f);
+        return;
+      }
+      items = fresh; first = false; render();
+    }, () => { clearTimeout(timer); count.textContent = ""; list.textContent = ""; list.appendChild(el("div", { class: "msg" }, "The decisions couldn't load.  Reopen the page to try again.")); });
+  });
+
+})();
+</script>
+</body></html>
