@@ -2,6 +2,26 @@
 
 A private page where Claude puts every question it needs you to answer.  You answer with a key press, type `scan <topic>` in the chat, and Claude acts on your answers.
 
+## What it looks like
+
+The rows in these screenshots are made up.
+
+**Focus view.**  One decision at a time, with the recommended answer first.  Every button shows its key.
+
+![Focus view showing one decision with three numbered answer buttons](images/focus-view.png)
+
+**Full list.**  Each decision is one row, and the row you are on opens as the full card.
+
+![Full list with compact rows and one row opened as a full card](images/full-list.png)
+
+**Go to.**  Press `g`, type a number and press Enter.  `?` lists the decisions.
+
+![Go to pop-up with a number field and a numbered list of decisions](images/go-to.png)
+
+**Evidence.**  What each answer carries out, then the sources.  Space or Esc closes it.
+
+![Evidence pop-up listing what each answer carries out](images/evidence.png)
+
 ## Requirements
 
 - A Claude app that can publish artifact pages, with the artifact database available on your account.
@@ -16,7 +36,8 @@ A private page where Claude puts every question it needs you to answer.  You ans
 | --- | --- |
 | [handoff.md](handoff.md) | Instructions for Claude: setup, row format, the scan skill, checks and keys |
 | [decisions-template.html](decisions-template.html) | The page template, v4.0.  43,432 bytes, SHA-256 `383623230db205ecf63d02c77e535f3ac78fdcd2e0e07d21d19a5ad27452f1c6`. |
-| [test/](test/) | A self-test that runs the page in your browser with a stand-in database |
+| [test/](test/) | A self-test and a demo page that run in your browser with a stand-in database |
+| [images/](images/) | The screenshots above |
 
 ## Quick start
 
@@ -32,6 +53,12 @@ python3 test/make_test_page.py decisions-template.html decisions-self-test.html
 ```
 
 Open `decisions-self-test.html` in a browser.  The page presses the keys itself and lists 20 checks as PASS or FAIL.
+
+To try the page by hand with made-up rows:
+
+```sh
+python3 test/make_demo_page.py decisions-template.html decisions-demo.html
+```
 
 ## Privacy
 

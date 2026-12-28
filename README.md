@@ -8,6 +8,14 @@ Tips and tricks I use in various Claude clients, including Claude Code and Claud
 | --- | --- | --- |
 | [artifacts](artifacts/) | [Decisions page](artifacts/decisions-page/) | A private page where Claude asks its questions and I answer with a key press |
 
+### Decisions page
+
+Claude puts each question on one page.  I answer with a number key and type `scan` in the chat.
+
+![Decisions page showing one decision with three numbered answer buttons](artifacts/decisions-page/images/focus-view.png)
+
+More screenshots are in the [decisions page folder](artifacts/decisions-page/).
+
 ## Layout
 
 Each enhancement lives at `<context>/<use-case>/`.  The context is the part of Claude it builds on, such as `artifacts`.  Every use-case folder has a `README.md` with its requirements and a quick start.
