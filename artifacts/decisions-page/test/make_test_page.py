@@ -22,7 +22,7 @@ MOCK = r'''<script>
   const fire = () => { if (cb) cb({ docs: Object.keys(rows).sort((a, b) => rows[a].order - rows[b].order).map(id => ({ id, data: () => Object.assign({}, rows[id]) })) }); };
   const db = { collection: () => ({ orderBy: () => ({ onSnapshot: (f) => { cb = f; setTimeout(fire, 10); } }), doc: (id) => ({ update: async (p) => { Object.assign(rows[id], p); setTimeout(fire, 5); } }) }) };
   window.claude = { use: async (n) => n === "db" ? db : { can: async () => true } };
-  window.__rows = rows;
+  window.__rows = rows; window.__fire = fire;
 })();
 </script>
 '''
@@ -78,6 +78,16 @@ TEST = r'''<script>
     check("Going to the first row scrolls back to the top", cur() === "D1" && window.scrollY === 0, cur() + " / " + window.scrollY);
     key("v"); await wait(40);
     check("v returns to Focus view", document.querySelectorAll(".lrow").length === 0 && $("filterbtn").hidden, document.querySelectorAll(".lrow").length);
+    const total = () => parseInt($("count").textContent, 10) + (parseInt(($("count").textContent.match(/(\d+) answered/) || [])[1], 10) || 0);
+    const add = (n) => { window.__rows["D" + n] = { order: n, kind: "yesno", question: "Added " + n, context: "", recommendation: "", answer: "", notes: "" }; window.__fire(); };
+    const before = total(); document.querySelector(".fcard textarea").focus(); add(13); await wait(20);
+    const kept = total() === before; document.activeElement.blur(); await wait(120);
+    check("A row added while in Notes shows after leaving Notes", kept && total() === before + 1, kept + " / " + $("count").textContent);
+    document.querySelector(".fcard textarea").focus(); add(14); await wait(20);
+    const btn = document.querySelector(".fcard .opt"), fid = cur();
+    btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); document.activeElement.blur(); await wait(150);
+    const still = btn.isConnected; btn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); btn.click(); await wait(120);
+    check("A slow click from Notes onto an answer still counts", still && window.__rows[fid].answer === "A" && total() === before + 2, still + " / " + window.__rows[fid].answer + " / " + $("count").textContent);
     check("The footer names no app", /paste it in the chat\.$/.test($("foot").textContent), $("foot").textContent);
     const res = performance.getEntriesByType("resource");
     check("The page made no outside requests", res.length === 0, res.map(r => r.name).join(", "));

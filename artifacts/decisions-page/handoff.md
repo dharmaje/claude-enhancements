@@ -2,7 +2,7 @@
 
 Give this file and `decisions-template.html` to a Claude session.  It tells Claude how to set up and run a decisions page: one private page where Claude puts every question it needs you to answer, and where you answer with a key press.
 
-**Template:** v4.0, 43,432 bytes, SHA-256 `383623230db205ecf63d02c77e535f3ac78fdcd2e0e07d21d19a5ad27452f1c6`.
+**Template:** v4.0.1, 44,107 bytes, SHA-256 `b1e05d6b1d2b3e284c159434fd42a9520ff72324aab8bf6118d68ee2a6feeeb1`.
 
 Sections 1 to 3 are for the person.  Sections 4 to 12 are instructions for Claude.
 
@@ -181,7 +181,7 @@ Never read the answers at any other time.
 Keep this where the next session will find it:
 
 ```text
-Decisions pages, one per topic, always reused, template v4.0:
+Decisions pages, one per topic, always reused, template v4.0.1:
 - [topic]: [page link].  Next id: D[n].  Newest updatedAt read: [ISO time, or none].
 The person types "scan" or "scan [topic]".  Put the page link at the top of any reply that creates, updates or scans a page.  Ids are never reused.
 ```
@@ -211,7 +211,7 @@ The person checks these in their own browser, because Claude usually cannot open
 8. An answer saves: the line under the heading names the row and answer.
 9. `scan <topic>` in the chat makes Claude report the answers.
 
-**Self-test without an account.**  `test/make_test_page.py` builds a copy of the page that runs against a stand-in database in the browser, presses the keys itself and lists 20 checks as PASS or FAIL.  It proves the template works in your browser.  It does not test publishing or the real database.
+**Self-test without an account.**  `test/make_test_page.py` builds a copy of the page that runs against a stand-in database in the browser, presses the keys itself and lists 22 checks as PASS or FAIL.  It proves the template works in your browser.  It does not test publishing or the real database.
 
 ## 12. Keys
 
@@ -248,3 +248,4 @@ In the full list, each decision is one compact row, and the row you are on opens
 | v3.10 | System fonts and no outside requests.  Generic wording. |
 | v3.11 | Header comment describes the page as it is.  No change in behavior. |
 | v4.0 | Lighter dark blue background in dark mode.  Major version for the changes since v3.4. |
+| v4.0.1 | Rows added or changed while the cursor is in Notes show after you leave the field. |

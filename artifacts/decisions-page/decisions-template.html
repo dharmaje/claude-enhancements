@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- Decisions page template v4.0.
+<!-- Decisions page template v4.0.1.
      One page per topic.  Claude writes each decision as a row in the page's database.  The reader answers on the page, then types "scan <topic>" in the chat, and Claude acts on the answers and removes those rows.
      Only the title and the values in CONFIG differ between pages.  Do not change anything else.
        name (a name for the chat, shown as "the <name> chat"; with "" the page says "the chat" and "Claude"),
@@ -539,8 +539,16 @@ const CONFIG = { name: "__CHANNEL_NAME__", channelId: "__CHANNEL_ID__", topic: "
     reveal();
   }
 
+  // v4.0.1: an update that arrives while the reader is in Notes is held, then drawn once they leave the field.
+  // Not while the mouse button is down, so a click on a button still counts.
+  let held = false, pressed = false;
+  function drawHeld() { const a = document.activeElement; if (held && !pressed && !(a && a.tagName === "TEXTAREA")) render(); }
+  document.addEventListener("focusout", () => setTimeout(drawHeld, 50));
+  document.addEventListener("pointerdown", () => { pressed = true; }, true);
+  for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, () => { pressed = false; setTimeout(drawHeld, 50); }, true);
+
   function render() {
-    keys = null;
+    keys = null; held = false;
     list.textContent = "";
     const vb = $("viewbtn"), fb = $("filterbtn");
     vb.hidden = items.length === 0;
@@ -599,7 +607,7 @@ const CONFIG = { name: "__CHANNEL_NAME__", channelId: "__CHANNEL_ID__", topic: "
       if (active && active.tagName === "TEXTAREA" && !first) {
         const id = active.id.slice(2), cur = items.find(i => i.id === id);
         items = fresh.map(f => (f.id === id && cur) ? Object.assign(f, { notes: active.value }) : f);
-        return;
+        held = true; return;
       }
       items = fresh; first = false; render();
     }, () => { clearTimeout(timer); count.textContent = ""; list.textContent = ""; list.appendChild(el("div", { class: "msg" }, "The decisions couldn't load.  Reopen the page to try again.")); });
