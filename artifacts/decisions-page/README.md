@@ -36,6 +36,7 @@ The rows in these screenshots are made up.
 | --- | --- |
 | [handoff.md](handoff.md) | Instructions for Claude: setup, row format, the scan skill, checks and keys |
 | [decisions-template.html](decisions-template.html) | The page template, v4.0.1.  44,107 bytes, SHA-256 `b1e05d6b1d2b3e284c159434fd42a9520ff72324aab8bf6118d68ee2a6feeeb1`. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version, and how to upgrade a page |
 | [test/](test/) | A self-test and a demo page that run in your browser with a stand-in database |
 | [images/](images/) | The screenshots above |
 
