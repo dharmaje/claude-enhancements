@@ -236,16 +236,4 @@ In the full list, each decision is one compact row, and the row you are on opens
 
 ## Version history
 
-| Version | What changed |
-| --- | --- |
-| v3 to v3.3 | Focus view, recommendation marked, two-column card, answer bar across the bottom |
-| v3.4 | Number keys answer.  `n`, `p`, `s`, `/`.  An answer opens the next decision.  Optional topic. |
-| v3.5 | Evidence in a pop-up.  A key for every button. |
-| v3.6 | Compact full list with answered rows hidden.  `j` `k` `h` `l` and arrow keys. |
-| v3.7 | Go to (`g`) |
-| v3.8 | The full list scrolls by itself to the row in focus |
-| v3.9 | Go to numbers in the waiting list.  The page can name no app. |
-| v3.10 | System fonts and no outside requests.  Generic wording. |
-| v3.11 | Header comment describes the page as it is.  No change in behavior. |
-| v4.0 | Lighter dark blue background in dark mode.  Major version for the changes since v3.4. |
-| v4.0.1 | Rows added or changed while the cursor is in Notes show after you leave the field. |
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version, most recent first.
