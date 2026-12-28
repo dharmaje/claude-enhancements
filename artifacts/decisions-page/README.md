@@ -35,7 +35,7 @@ The rows in these screenshots are made up.
 | File | What it is |
 | --- | --- |
 | [handoff.md](handoff.md) | Instructions for Claude: setup, row format, the scan skill, checks and keys |
-| [decisions-template.html](decisions-template.html) | The page template, v4.0.  43,432 bytes, SHA-256 `383623230db205ecf63d02c77e535f3ac78fdcd2e0e07d21d19a5ad27452f1c6`. |
+| [decisions-template.html](decisions-template.html) | The page template, v4.0.1.  44,107 bytes, SHA-256 `b1e05d6b1d2b3e284c159434fd42a9520ff72324aab8bf6118d68ee2a6feeeb1`. |
 | [test/](test/) | A self-test and a demo page that run in your browser with a stand-in database |
 | [images/](images/) | The screenshots above |
 
@@ -52,7 +52,7 @@ The rows in these screenshots are made up.
 python3 test/make_test_page.py decisions-template.html decisions-self-test.html
 ```
 
-Open `decisions-self-test.html` in a browser.  The page presses the keys itself and lists 20 checks as PASS or FAIL.
+Open `decisions-self-test.html` in a browser.  The page presses the keys itself and lists 22 checks as PASS or FAIL.
 
 To try the page by hand with made-up rows:
 
